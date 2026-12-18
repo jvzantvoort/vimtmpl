@@ -11,9 +11,10 @@
 
 Generate boilerplate scripts and source files from
 [Go `text/template`][Go text/template] templates - from the shell
-with **vimtmpl**, or from a small terminal UI with **vimtmplx**.
+with **vimtmpl**, from a small terminal UI with **vimtmplx**, or from a
+desktop window with **vimtmpl-gui**.
 
-Both fill in author, company, license, and date automatically,
+All three fill in author, company, license, and date automatically,
 support optional per-template switches (safety flags, headers,
 helper functions, ...), and open the result straight in your editor
 once it's written.
@@ -26,6 +27,7 @@ once it's written.
 - [Quick start](#quick-start)
 - [vimtmpl (CLI)](#vimtmpl-cli)
 - [vimtmplx (terminal UI)](#vimtmplx-terminal-ui)
+- [vimtmpl-gui (desktop GUI)](#vimtmpl-gui-desktop-gui)
 - [Configuration file](#configuration-file)
 - [Templates](#templates)
 - [Editor integration](#editor-integration)
@@ -140,6 +142,40 @@ config are shared with `vimtmpl` - it writes the exact same output.
 | `space` / `enter` | Toggle the highlighted switch |
 | `ctrl+s` | Generate the file, then open it in your editor |
 | `esc` / `ctrl+c` | Quit without writing |
+
+## vimtmpl-gui (desktop GUI)
+
+```
+vimtmpl-gui [-c|--cwd <dir>] [-f|--filename <name>]
+```
+
+A [Fyne](https://fyne.io) window with the same fields and options as
+`vimtmplx`: a filename entry, a template drop-down, and a check box per
+switch. It writes the exact same output as `vimtmpl`.
+
+| Key | Action |
+|---|---|
+| `tab` / `shift+tab` | Move between fields |
+| `space` | Toggle the focused switch |
+| `enter` (in filename) / `ctrl+s` | Generate the file, then open it in your editor |
+| `esc` | Quit without writing |
+
+After a successful write the window closes. Started from a terminal,
+it then opens the file in `$EDITOR` just like the other tools; started
+from a desktop launcher (no terminal), it uses `$VISUAL` if set,
+otherwise the desktop's default application (`xdg-open` / `open`).
+
+Fyne uses cgo and OpenGL, so `vimtmpl-gui` is only built for the host
+platform (`build.sh` skips it when cross-compiling). On Linux it needs
+the X11/Wayland development headers, e.g.:
+
+```shell
+# Debian/Ubuntu
+sudo apt-get install gcc pkg-config libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+# Fedora/RHEL
+sudo dnf install gcc mesa-libGL-devel libXcursor-devel libXrandr-devel libXinerama-devel \
+    libXi-devel libXxf86vm-devel wayland-devel libxkbcommon-devel
+```
 
 ## Configuration file
 
@@ -259,8 +295,8 @@ instead.
 ## Development
 
 ```shell
-./build.sh build       # build both binaries for the host platform
-./build.sh buildr <goos> <goarch> <outdir>   # cross-compile into outdir/<goos>.<goarch>/
+./build.sh build       # build all binaries for the host platform
+./build.sh buildr <goos> <goarch> <outdir>   # cross-compile into outdir/<goos>.<goarch>/ (skips vimtmpl-gui)
 ./build.sh install     # install into $GOBIN
 ./build.sh check       # go vet + golangci-lint + staticcheck
 ./build.sh cleanup     # remove build/ and pkg/
