@@ -149,6 +149,39 @@ list_binaries() {
     popd >/dev/null 2>&1 || die "cannot changedir back"
 }
 
+# Binaries that link against C libraries (fyne: OpenGL/X11/Wayland) and so
+# can only be built with cgo for the host platform.
+C_CGO_BINARIES="vimtmpl-gui"
+
+__needs_cgo() {
+    local target="$1"
+    [[ " ${C_CGO_BINARIES} " == *" ${target} "* ]]
+}
+
+# __gobuild <goos> <arch> <target> <dest>
+# Builds ./cmd/<target> to <dest>. Pure-Go binaries are built with
+# CGO_ENABLED=0; cgo binaries only for the host platform. Returns 200 when
+# the target is skipped.
+__gobuild() {
+    local goos="$1"
+    local arch="$2"
+    local target="$3"
+    local dest="$4"
+    local cgo=0
+
+    if __needs_cgo "${target}"; then
+        if [[ "${goos}" != "$(go env GOHOSTOS)" || "${arch}" != "$(go env GOHOSTARCH)" ]]; then
+            return 200
+        fi
+        cgo=1
+    fi
+
+    CGO_ENABLED=${cgo} \
+        GOOS=${goos} GOARCH=${arch} \
+        go build -ldflags "${LDFLAGS}" \
+        -o "${dest}" "./cmd/${target}"
+}
+
 __calcdest() {
     local goos="$1"
     local arch="$2"
@@ -184,11 +217,12 @@ action_build() {
     while read -r target; do
         dest="$(__calcdest "${goos}" "${arch}" "${target}")"
 
-        CGO_ENABLED=0 \
-            GOOS=${goos} GOARCH=${arch} \
-            go build -ldflags "${LDFLAGS}" \
-            -o "${dest}" "./cmd/${target}"
+        __gobuild "${goos}" "${arch}" "${target}" "${dest}"
         retv="$?"
+        if [[ "${retv}" == "200" ]]; then
+            print_skipped "    ${target} (needs cgo, host platform only)"
+            continue
+        fi
         test_result "$retv" "    ${target}"
         [[ "${retv}" == "0" ]] || exitcode=$((exitcode + 1))
     done < <(list_binaries)
@@ -207,11 +241,12 @@ action_buildr() {
     mkdir -p "${destdir}" || die "cannot create ${destdir}"
 
     while read -r target; do
-        CGO_ENABLED=0 \
-            GOOS=${goos} GOARCH=${arch} \
-            go build -ldflags "${LDFLAGS}" \
-            -o "${destdir}/${target}" "./cmd/${target}"
+        __gobuild "${goos}" "${arch}" "${target}" "${destdir}/${target}"
         retv="$?"
+        if [[ "${retv}" == "200" ]]; then
+            print_skipped "    ${target} (needs cgo, host platform only)"
+            continue
+        fi
         test_result "$retv" "    ${target}"
         [[ "${retv}" == "0" ]] || exitcode=$((exitcode + 1))
     done < <(list_binaries)
@@ -257,6 +292,10 @@ action_install() {
     while read -r target; do
         local dest
         dest="$(__calcdest "${goos}" "${arch}" "${target}")"
+        if [[ ! -e "${dest}" ]]; then
+            print_skipped "    ${target} (not built)"
+            continue
+        fi
         install -m 755 "${dest}" "${bindir}/${target}"
         test_result "$?" "    ${target}"
     done < <(list_binaries)
@@ -283,7 +322,9 @@ action_package() {
     destdir="$(dirname "$(__calcdest "${goos}" "${arch}" "none")")"
 
     pushd "${destdir}" >/dev/null 2>&1 || die "cannot changedir to destdir"
-    list_binaries | zip -@ "${C_PACKAGESPATH}/${destf}" >/dev/null 2>&1
+    list_binaries | while read -r target; do
+        [[ -e "${target}" ]] && echo "${target}"
+    done | zip -@ "${C_PACKAGESPATH}/${destf}" >/dev/null 2>&1
     test_result "$?" "  create ${destf} archive"
     popd >/dev/null 2>&1 || die "cannot changedir back"
 
